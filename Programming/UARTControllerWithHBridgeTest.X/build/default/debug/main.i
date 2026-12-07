@@ -10,6 +10,7 @@
 
 
 
+
 ; BattleBot Tank Drive Controller
 ; PIC16F1788
 ; UART Receiver with Two Motor PWM Outputs
@@ -20,15 +21,16 @@
 ; Left motor = Joystick 1 Up/Down
 ; Right motor = Joystick 2 Up/Down
 ;
-; Hardware (L293DNE H-Bridge):
-; RC2 = CCP1 PWM, Left Motor Enable (1,2EN)
-; RC1 = CCP2 PWM, Right Motor Enable (3,4EN)
-; RA0 = Left Motor Input 1A
-; RB1 = Left Motor Input 2A
-; RA1 = Right Motor Input 3A
-; RB2 = Right Motor Input 4A
-; RC7 = UART RX
-; RC6 = UART TX (optional)
+; Hardware (L293DNE / L298N-style dual H-Bridge):
+; Motor-control signals all on one side of 28-pin PIC16F1788
+; RB0 (pin 21) = CCP1 PWM, Left Motor Enable (1,2EN)
+; RB1 (pin 22) = Left Motor Input 1A
+; RB2 (pin 23) = Left Motor Input 2A
+; RB3 (pin 24) = CCP2 PWM, Right Motor Enable (3,4EN)
+; RB4 (pin 25) = Right Motor Input 3A
+; RB5 (pin 26) = Right Motor Input 4A
+; RC7 (pin 18) = UART RX
+; RC6 (pin 17) = UART TX (optional)
 ;
 ; L293DNE uses two direction inputs and one PWM enable per motor.
 ; Forward: first input LOW, second input HIGH.
@@ -9658,8 +9660,9 @@ stk_offset SET 0
 auto_size SET 0
 ENDM
 # 8 "C:\\Program Files\\Microchip\\xc8\\v3.10\\pic\\include/xc.inc" 2 3
-# 50 "main.S" 2
- ; General Purpouse Registers
+# 52 "main.S" 2
+
+    ; General Purpose Registers
     ROBOT_ADDR EQU 0x80 ; Address selected on controller
     rx_state EQU 0x20 ; Current receive state
     rx_byte EQU 0x21 ; Most recent UART byte
@@ -9675,7 +9678,7 @@ ENDM
     left_dir EQU 0x2B ; 0 = forward, 1 = reverse
     right_dir EQU 0x2C ; 0 = forward, 1 = reverse
     armed EQU 0x2D ; 1 = motor control enabled
-    timeout_count EQU 0x2E ; Counts 50 ms periods
+    timeout_count EQU 0x2E ; 0 = no timeout, 1 = timeout
 
 ; Reset and Interrupt Vectors
 PSECT resetVect,class=CODE,delta=2
@@ -9733,34 +9736,37 @@ Setup:
     MOVLW 0x78
     MOVWF OSCCON
 
-    ; ((PORTA) and 0x7F), 0 and ((PORTA) and 0x7F), 1 are motor direction outputs
+    ; ((PORTA) and 0x7F), 0 and ((PORTA) and 0x7F), 1 are no longer motor outputs
     BANKSEL TRISA
-    BCF TRISA,0
-    BCF TRISA,1
+    BSF TRISA,0
+    BSF TRISA,1
 
-    ; ((PORTB) and 0x7F), 1 and ((PORTB) and 0x7F), 2 are additional H-Bridge direction outputs
+    ; Set up all six motor-control pins on PORTB
+    ; ((PORTB) and 0x7F), 0 and ((PORTB) and 0x7F), 3 stay as inputs until PWM is ready
+    ; ((PORTB) and 0x7F), 1, ((PORTB) and 0x7F), 2, ((PORTB) and 0x7F), 4, ((PORTB) and 0x7F), 5 are direction outputs
+    ; ((PORTB) and 0x7F), 6 and ((PORTB) and 0x7F), 7 stay as inputs for programming
     BANKSEL TRISB
-    BCF TRISB,1
-    BCF TRISB,2
+    MOVLW 0xC9 ; 11001001
+    MOVWF TRISB
 
-    ; Keep PWM outputs disabled during setup
+    ; Keep old CCP pins ((PORTC) and 0x7F), 1 and ((PORTC) and 0x7F), 2 as inputs
     BANKSEL TRISC
-    BSF TRISC,1 ; ((PORTC) and 0x7F), 1 / CCP2
-    BSF TRISC,2 ; ((PORTC) and 0x7F), 2 / CCP1
+    BSF TRISC,1 ; ((PORTC) and 0x7F), 1 no longer CCP2 output
+    BSF TRISC,2 ; ((PORTC) and 0x7F), 2 no longer CCP1 output
 
     ; UART pin directions
     BCF TRISC,6 ; ((PORTC) and 0x7F), 6 / TX
     BSF TRISC,7 ; ((PORTC) and 0x7F), 7 / RX
 
     ; Timer2 period
-    ; PWM Frequency = 15625 Hz (16 MHz, Timer2 1:1, PR2 = 255)
+    ; PWM Frequency = approximately 3906 Hz
     BANKSEL PR2
     MOVLW 0xFF
     MOVWF PR2
 
-    ; Enable Timer1 interrupt
+    ; Timer1 overflow flag is checked in Main
     BANKSEL PIE1
-    BSF PIE1,0 ; ((PIE1) and 0x7F), 0 = 1
+    BCF PIE1,0 ; ((PIE1) and 0x7F), 0 = 0
 
 ; Digital I/O Setup
     ; Disable analog functions on direction and PWM pins
@@ -9771,13 +9777,13 @@ Setup:
     BANKSEL ANSELC
     CLRF ANSELC
 
-    ; Default UART and CCP pin locations
-    ; CCP1 = ((PORTC) and 0x7F), 2
-    ; CCP2 = ((PORTC) and 0x7F), 1
-    ; TX = ((PORTC) and 0x7F), 6
-    ; RX = ((PORTC) and 0x7F), 7
+    ; Move CCP1 and CCP2 to the right side of the PIC
+    ; CCP1 = ((PORTB) and 0x7F), 0 (APFCON1 bit 6)
+    ; CCP2 = ((PORTB) and 0x7F), 3 (APFCON1 bit 0)
+    ; TX = ((PORTC) and 0x7F), 6 and RX = ((PORTC) and 0x7F), 7 (unchanged)
     BANKSEL APFCON1
-    CLRF APFCON1
+    MOVLW 0x41
+    MOVWF APFCON1
 
 ; UART Setup
     ; 115200 Baud at 16 MHz
@@ -9821,15 +9827,19 @@ Setup:
     MOVWF CCP2CON
 
 ; Timer1 Setup
+    ; Timer1 is used for UART reception timeout
     ; 16 MHz oscillator = 4 MHz instruction clock
     ; Timer1 prescaler = 1:8
     ; Each tick = 2 microseconds
     ; 50 ms = 25000 counts
     ; 65536 - 25000 = 0x9E58
     BANKSEL T1CON
-    CLRF T1CON ; Timer1 OFF during setup
+    MOVLW 0x30 ; FOSC/4, 1:8 prescaler, Timer1 OFF
+    MOVWF T1CON
+
     BANKSEL T1GCON
     CLRF T1GCON
+
     BANKSEL TMR1H
     MOVLW 0x9E
     MOVWF TMR1H
@@ -9844,7 +9854,7 @@ Setup:
 
     ; Start Timer2 for PWM
     BANKSEL T2CON
-    MOVLW 0x04 ; Prescaler 1:1, Timer2 ON
+    MOVLW 0x05 ; Prescaler 1:4, Timer2 ON
     MOVWF T2CON
 
 WaitPWM:
@@ -9853,24 +9863,20 @@ WaitPWM:
     BTFSS PIR1,1
     GOTO WaitPWM
 
-    ; Enable PWM output pins
-    BANKSEL TRISC
-    BCF TRISC,2 ; CCP1 left motor
-    BCF TRISC,1 ; CCP2 right motor
+    ; Enable new PWM output pins on PORTB
+    BANKSEL TRISB
+    BCF TRISB,0 ; ((PORTB) and 0x7F), 0 / CCP1 left motor
+    BCF TRISB,3 ; ((PORTB) and 0x7F), 3 / CCP2 right motor
 
-    ; Enable peripheral and global interrupts
-    BANKSEL INTCON
-    BSF INTCON,6 ; ((INTCON) and 0x7F), 6 = 1
-    BSF INTCON,7 ; ((INTCON) and 0x7F), 7 = 1
+    ; Leave interrupts disabled
+    ; UART and Timer1 are checked in Main
+    ; Timer1 starts after the first valid packet
 
-    ; Start Timer1 last
-    BANKSEL T1CON
-    MOVLW 0x31 ; FOSC/4, 1:8 prescaler, Timer1 ON
-    MOVWF T1CON
+    GOTO Main
 
-GOTO Main
-
+; Main Loop Below Here
 Main:
+    CALL CheckUARTTimeout
     CALL ServiceUART
     GOTO Main
 
@@ -9954,6 +9960,7 @@ ParseUART:
     XORLW 0x05
     BTFSC STATUS,2
     GOTO GetData3
+
     CLRF rx_state
     RETURN
 
@@ -9963,6 +9970,7 @@ WaitStart:
     XORLW 0x24
     BTFSS STATUS,2
     RETURN
+
     MOVLW 0x01
     MOVWF rx_state
     RETURN
@@ -9970,6 +9978,7 @@ WaitStart:
 GetAddress:
     MOVF rx_byte,W
     MOVWF rx_address
+
     MOVLW 0x02
     MOVWF rx_state
     RETURN
@@ -9977,6 +9986,7 @@ GetAddress:
 GetCommand:
     MOVF rx_byte,W
     MOVWF rx_command
+
     MOVLW 0x03
     MOVWF rx_state
     RETURN
@@ -9984,6 +9994,7 @@ GetCommand:
 GetData1:
     MOVF rx_byte,W
     MOVWF rx_data1
+
     MOVLW 0x04
     MOVWF rx_state
     RETURN
@@ -9991,6 +10002,7 @@ GetData1:
 GetData2:
     MOVF rx_byte,W
     MOVWF rx_data2
+
     MOVLW 0x05
     MOVWF rx_state
     RETURN
@@ -10020,7 +10032,21 @@ CheckPacket:
     BTFSS STATUS,2
     RETURN
 
+    ; Stop Timer1 before checking the reception window
+    BANKSEL T1CON
+    BCF T1CON,0
+
+    ; Check if the reception window expired
+    BANKSEL PIR1
+    BTFSC PIR1,0
+    GOTO UARTTimeout
+
+    ; Complete valid packet received
+    ; Reset the 50 ms reception window
+    CALL ResetPacketTimer
+
     ; Joystick 1 up/down controls left motor
+    BANKSEL rx_data1
     MOVF rx_data1,W
     MOVWF left_value
 
@@ -10033,26 +10059,16 @@ CheckPacket:
     BTFSC STATUS,2
     GOTO CheckArm
 
-    ; Valid control packet received
-    CLRF timeout_count
+    ; Update both motors
     CALL SetLeftMotor
     CALL SetRightMotor
-
-    ; Check if a timeout happened
-    ; while updating the motors
-    BANKSEL armed
-    MOVF armed,F
-    BTFSS STATUS,2
-    RETURN
-
-    ; Stop motors if no longer armed
-    CALL StopMotors
     RETURN
 
 ; Startup/Reconnect Safety
 CheckArm:
     ; Both joysticks must be near center
     ; before allowing motors to operate
+
     ; Left joystick >= 120?
     MOVLW 120
     SUBWF left_value,W
@@ -10080,7 +10096,6 @@ CheckArm:
     ; Both are centered: arm motor control
     MOVLW 0x01
     MOVWF armed
-    CLRF timeout_count
     RETURN
 
 ; Left Motor Below Here
@@ -10106,6 +10121,7 @@ LeftForward:
     ; If direction was reverse, stop first
     BTFSS left_dir,0
     GOTO LeftForwardDuty
+
     MOVF left_duty,F
     BTFSS STATUS,2
     GOTO LeftStop
@@ -10114,12 +10130,11 @@ LeftForward:
     BCF left_dir,0
 
 LeftForwardDuty:
-    ; Forward: 1A LOW, 2A HIGH
-    ; Set both pins even on first command after startup
-    BANKSEL LATA
-    BCF LATA,0
+    ; Forward: 1A LOW (((PORTB) and 0x7F), 1), 2A HIGH (((PORTB) and 0x7F), 2)
     BANKSEL LATB
-    BSF LATB,1
+    BCF LATB,1
+    BSF LATB,2
+
     BANKSEL left_value
 
     ; PWM = (Joystick - 128) * 2
@@ -10127,6 +10142,7 @@ LeftForwardDuty:
     SUBWF left_value,W
     MOVWF left_duty
     LSLF left_duty,F
+
     MOVF left_duty,W
     BANKSEL CCPR1L
     MOVWF CCPR1L
@@ -10141,14 +10157,15 @@ LeftReverse:
     MOVF left_duty,F
     BTFSS STATUS,2
     GOTO LeftStop
+
     BSF left_dir,0
 
 LeftReverseDuty:
-    ; Reverse: 1A HIGH, 2A LOW
-    BANKSEL LATA
-    BSF LATA,0
+    ; Reverse: 1A HIGH (((PORTB) and 0x7F), 1), 2A LOW (((PORTB) and 0x7F), 2)
     BANKSEL LATB
-    BCF LATB,1
+    BSF LATB,1
+    BCF LATB,2
+
     BANKSEL left_value
 
     ; Special case: 0 maps to maximum duty
@@ -10176,6 +10193,7 @@ LeftReverseWrite:
 LeftStop:
     BANKSEL left_duty
     CLRF left_duty
+
     BANKSEL CCPR1L
     CLRF CCPR1L
     RETURN
@@ -10203,28 +10221,34 @@ RightForward:
     ; Stop first if changing from reverse
     BTFSS right_dir,0
     GOTO RightForwardDuty
+
     MOVF right_duty,F
     BTFSS STATUS,2
     GOTO RightStop
+
     BCF right_dir,0
 
 RightForwardDuty:
-    ; Forward: 3A LOW, 4A HIGH
-    BANKSEL LATA
-    BCF LATA,1
+    ; Forward: 3A LOW (((PORTB) and 0x7F), 4), 4A HIGH (((PORTB) and 0x7F), 5)
     BANKSEL LATB
-    BSF LATB,2
+    BCF LATB,4
+    BSF LATB,5
+
     BANKSEL right_value
+
+    ; PWM = (Joystick - 128) * 2
     MOVLW 128
     SUBWF right_value,W
     MOVWF right_duty
     LSLF right_duty,F
+
     MOVF right_duty,W
     BANKSEL CCPR2L
     MOVWF CCPR2L
     RETURN
 
 RightReverse:
+    ; If already in reverse, continue
     BTFSC right_dir,0
     GOTO RightReverseDuty
 
@@ -10232,18 +10256,23 @@ RightReverse:
     MOVF right_duty,F
     BTFSS STATUS,2
     GOTO RightStop
+
     BSF right_dir,0
 
 RightReverseDuty:
-    ; Reverse: 3A HIGH, 4A LOW
-    BANKSEL LATA
-    BSF LATA,1
+    ; Reverse: 3A HIGH (((PORTB) and 0x7F), 4), 4A LOW (((PORTB) and 0x7F), 5)
     BANKSEL LATB
-    BCF LATB,2
+    BSF LATB,4
+    BCF LATB,5
+
     BANKSEL right_value
+
+    ; Special case: 0 maps to maximum duty
     MOVF right_value,F
     BTFSC STATUS,2
     GOTO RightReverseFull
+
+    ; PWM = (128 - Joystick) * 2
     MOVF right_value,W
     SUBLW 128
     MOVWF right_duty
@@ -10263,6 +10292,7 @@ RightReverseWrite:
 RightStop:
     BANKSEL right_duty
     CLRF right_duty
+
     BANKSEL CCPR2L
     CLRF CCPR2L
     RETURN
@@ -10276,6 +10306,7 @@ StopMotors:
     BANKSEL CCPR2L
     CLRF CCPR2L
 
+    ; Clear motor speed and direction variables
     BANKSEL left_duty
     CLRF left_duty
     CLRF right_duty
@@ -10283,52 +10314,71 @@ StopMotors:
     CLRF right_dir
 
     ; Return all H-Bridge direction inputs LOW
-    BANKSEL LATA
-    BCF LATA,0
-    BCF LATA,1
     BANKSEL LATB
     BCF LATB,1
     BCF LATB,2
-
+    BCF LATB,4
+    BCF LATB,5
     RETURN
 
-; Timer1 Interrupt/Failsafe
-ISRHandler:
-    ; Enhanced PIC automatically saves
-    ; key CPU context on interrupt
-    BANKSEL PIR1
-    BTFSS PIR1,0
-    RETFIE
+; Timer1 UART Watchdog Below Here
+ResetPacketTimer:
+    ; Timer1 is already stopped by CheckPacket
 
-    ; Clear Timer1 flag
-    BCF PIR1,0
-
-    ; Reload for approximately 50 ms
+    ; Reload Timer1 for approximately 50 ms
     BANKSEL TMR1H
     MOVLW 0x9E
     MOVWF TMR1H
     MOVLW 0x58
     MOVWF TMR1L
 
-    ; Nothing to do if motors aren't armed
-    BANKSEL armed
-    MOVF armed,F
-    BTFSC STATUS,2
-    RETFIE
+    ; Clear Timer1 overflow flag
+    BANKSEL PIR1
+    BCF PIR1,0
 
-    ; Count another 50 ms
+    ; Reset timeout count
+    BANKSEL timeout_count
+    CLRF timeout_count
+
+    ; Restart Timer1
+    BANKSEL T1CON
+    BSF T1CON,0
+    RETURN
+
+; UART Timeout Checking Below Here
+CheckUARTTimeout:
+    ; Check Timer1 overflow flag
+    BANKSEL PIR1
+    BTFSS PIR1,0
+    RETURN
+
+UARTTimeout:
+    ; Stop Timer1 until another valid packet arrives
+    BANKSEL T1CON
+    BCF T1CON,0
+
+    ; Clear Timer1 overflow flag
+    BANKSEL PIR1
+    BCF PIR1,0
+
+    ; Increment timeout count
+    BANKSEL timeout_count
     INCF timeout_count,F
 
-    ; Has 250 ms passed?
-    MOVLW 5
-    SUBWF timeout_count,W
-    BTFSS STATUS,0
-    RETFIE
+    ; Reset UART packet parser
+    CLRF rx_state
 
-    ; Communication timeout
-    ; Stop motors and require rearming
+    ; Disable motor control
     CLRF armed
+
+    ; Immediately shut off both motors
     CALL StopMotors
+    RETURN
+
+; Interrupt Handler Below Here
+ISRHandler:
+    ; Interrupts are disabled
+    ; Timer1 is checked in Main
     RETFIE
 
 END
