@@ -14,7 +14,7 @@ layouts of the Universal BattleBot Controller PCB.
 <table>
   <tr>
     <td align="center">
-      <img src="Images/BattleBot_PCB_Top.webp" width="100%">
+      <img src="BattleBot project PCB Bottom.png" width="100%">
       <br>
       <b>Figure 1: Top View of PCB</b>
     </td>
