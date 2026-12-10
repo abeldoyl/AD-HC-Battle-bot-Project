@@ -8,7 +8,23 @@ Build Steps - All of the building steps including Mechanical Drawings, Block Dia
 PCB Designs - All 3D models of PCBs designed for this project <br>
 Documents - All documentation including reports, timecards, and powerpoints <br>
 # PCB Assembly
-This will be where you can find a picture of the 3d PCB design
+The following 3D renders demonstrate the top and bottom
+layouts of the Universal BattleBot Controller PCB.
+
+<table>
+  <tr>
+    <td align="center">
+      <img src="Images/BattleBot_PCB_Top.webp" width="100%">
+      <br>
+      <b>Figure 1: Top View of PCB</b>
+    </td>
+    <td align="center">
+      <img src="Images/BattleBot_PCB_Bottom.webp" width="100%">
+      <br>
+      <b>Figure 2: Bottom View of PCB</b>
+    </td>
+  </tr>
+</table>
 # Full Schematic
 This will be where you can find a picture of the full schematic
 # Calibration
