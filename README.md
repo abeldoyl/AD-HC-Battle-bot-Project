@@ -25,10 +25,10 @@ layouts of the Universal BattleBot Controller PCB.
     </td>
   </tr>
 </table>
+
 # Full Schematic
 This will be where you can find a picture of the full schematic
-# Calibration
-This will be where some of the calibration procedures will be
+
 # Troubleshooting Procedures
 
 Use these checks to troubleshoot the Universal BattleBot Controller PCB.
