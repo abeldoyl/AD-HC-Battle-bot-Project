@@ -438,13 +438,33 @@
         "uuid": "a0e56a8f-f093-4248-95e1-ba27b0f3454a"
       }
     ],
-    "used_designators": "#PWR8-15,J1,M1,U2-4",
+    "used_designators": "#PWR8-55,C1-18,D1-6,J1-2,L1-6,M1-2,R1-18,U1-16",
     "variants": []
   },
   "sheets": [
     [
       "a0e56a8f-f093-4248-95e1-ba27b0f3454a",
       "Battle Bot Project"
+    ],
+    [
+      "01340644-2ab4-4b65-90ab-2980799d1553",
+      "Power"
+    ],
+    [
+      "7ff661d4-8a2d-482e-8c3d-5e1284ffecf3",
+      "Step Down BUCK"
+    ],
+    [
+      "2650b0a8-74a4-423a-a155-e78ebe50c92d",
+      "Communications"
+    ],
+    [
+      "c1341db7-87f4-4a89-94aa-b1670ffaf048",
+      "PIC Processor"
+    ],
+    [
+      "63585794-e9c9-4e66-8ccf-0b1e8509d04a",
+      "H-Bridge"
     ]
   ],
   "text_variables": {},
