@@ -29,6 +29,15 @@ layouts of the Universal BattleBot Controller PCB.
 </table>
 
 # Full Schematic
+<table>
+  <tr>
+    <td align="center">
+      <img src="Battle Bot Project Schematics/Full Schematic/Images/BattleBot project Full Schematic and pcb.png" width="100%">
+      <br>
+      <b>Figure 3: Full Schematic</b>
+    </td>
+  </tr>
+</table>
 
 # Troubleshooting Procedures
 Use these checks to troubleshoot the Universal BattleBot Controller PCB.
